@@ -108,8 +108,19 @@ pub fn reopen(_file: &File, _path: &Path) -> io::Result<File> {
 
 #[cfg(not(target_os = "redox"))]
 pub fn persist(old_path: &Path, new_path: &Path, overwrite: bool) -> io::Result<()> {
+    // Rustix on Stable WASIp2 does not support &Path arguments because OsStrExt is unstable.
+    // However, it supports &str. Since WASI paths are UTF-8, we convert them here ahead of time.
+    let old_path_str = old_path.to_str().ok_or(io::Error::new(
+        io::ErrorKind::InvalidInput,
+        "path not utf-8",
+    ))?;
+    let new_path_str = new_path.to_str().ok_or(io::Error::new(
+        io::ErrorKind::InvalidInput,
+        "path not utf-8",
+    ))?;
+
     if overwrite {
-        rename(old_path, new_path)?;
+        rename(old_path_str, new_path_str)?;
     } else {
         // On Linux and apple operating systems, use `renameat_with` to avoid overwriting an
         // existing name, if the kernel and the filesystem support it.
@@ -144,7 +155,7 @@ pub fn persist(old_path: &Path, new_path: &Path, overwrite: bool) -> io::Result<
         hard_link(old_path, new_path)?;
 
         // Ignore unlink errors. Can we do better?
-        let _ = unlink(old_path);
+        let _ = unlink(old_path_str);
     }
     Ok(())
 }
